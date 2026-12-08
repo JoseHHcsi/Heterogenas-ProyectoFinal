@@ -31,6 +31,7 @@ class _GameScreenState extends State<GameScreen> {
   LiveQuestion? _question;
   int? _myChoice;
   int? _myPoints;
+  bool _finished = false;
 
   @override
   void initState() {
@@ -43,7 +44,8 @@ class _GameScreenState extends State<GameScreen> {
 
   Future<void> _onRoom(Room room) async {
     if (room.status == RoomStatus.finished) {
-      if (!mounted) return;
+      if (!mounted || _finished) return;
+      _finished = true;
       Navigator.of(context).pushReplacement(MaterialPageRoute(
         builder: (_) => ResultsScreen(repo: widget.repo, roomId: widget.roomId),
       ));
@@ -72,6 +74,19 @@ class _GameScreenState extends State<GameScreen> {
     _roomSub?.cancel();
     _ticker?.cancel();
     super.dispose();
+  }
+
+  bool _advancing = false;
+
+  Future<void> _advance() async {
+    setState(() => _advancing = true);
+    try {
+      await _onRoom(await widget.repo.advanceRoom(widget.roomId));
+    } on PostgrestException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _advancing = false);
+    }
   }
 
   int get _secondsLeft {
@@ -160,7 +175,7 @@ class _GameScreenState extends State<GameScreen> {
   Widget _footer(ThemeData theme, bool revealing, LiveQuestion q) {
     if (widget.isHost) {
       return FilledButton(
-        onPressed: () => widget.repo.advanceRoom(widget.roomId),
+        onPressed: _advancing ? null : _advance,
         child: Text(revealing ? (q.position == q.total ? 'Ver resultados' : 'Siguiente pregunta') : 'Revelar respuesta'),
       );
     }
