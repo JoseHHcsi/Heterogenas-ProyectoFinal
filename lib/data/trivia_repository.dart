@@ -25,8 +25,12 @@ class TriviaRepository {
     return Room.fromMap(row as Map<String, dynamic>);
   }
 
-  Future<void> advanceRoom(String roomId) =>
-      _client.rpc('advance_room', params: {'p_room': roomId});
+  /// Ojo: los builders de Supabase son perezosos; la petición solo se envía
+  /// al hacer `await`, por eso no se puede devolver el builder directamente.
+  Future<Room> advanceRoom(String roomId) async {
+    final row = await _client.rpc('advance_room', params: {'p_room': roomId});
+    return Room.fromMap(row as Map<String, dynamic>);
+  }
 
   Future<LiveQuestion?> currentQuestion(String roomId) async {
     final rows = await _client.rpc('get_current_question', params: {'p_room': roomId}) as List;

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/models.dart';
 import '../data/trivia_repository.dart';
@@ -26,13 +27,30 @@ class _LobbyScreenState extends State<LobbyScreen> {
   @override
   void initState() {
     super.initState();
-    _roomSub = widget.repo.watchRoom(widget.room.id).listen((room) {
-      if (room.status != RoomStatus.lobby && mounted) {
-        Navigator.of(context).pushReplacement(MaterialPageRoute(
-          builder: (_) => GameScreen(repo: widget.repo, roomId: room.id, isHost: widget.isHost),
-        ));
-      }
-    });
+    _roomSub = widget.repo.watchRoom(widget.room.id).listen(_onRoom);
+  }
+
+  bool _started = false;
+  bool _starting = false;
+
+  void _onRoom(Room room) {
+    if (room.status == RoomStatus.lobby || _started || !mounted) return;
+    _started = true;
+    Navigator.of(context).pushReplacement(MaterialPageRoute(
+      builder: (_) => GameScreen(repo: widget.repo, roomId: room.id, isHost: widget.isHost),
+    ));
+  }
+
+  Future<void> _start() async {
+    setState(() => _starting = true);
+    try {
+      // No depende solo de Realtime: con la respuesta del servidor ya avanzamos.
+      _onRoom(await widget.repo.advanceRoom(widget.room.id));
+    } on PostgrestException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
   }
 
   @override
@@ -98,7 +116,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
               FilledButton.icon(
                 icon: const Icon(Icons.play_arrow),
                 label: const Text('Empezar partida'),
-                onPressed: () => widget.repo.advanceRoom(widget.room.id),
+                onPressed: _starting ? null : _start,
               ),
           ],
         ),
